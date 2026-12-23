@@ -25,6 +25,9 @@ assets/
 *.mp4
 *.webm
 
+# The README picture is the one exception
+!docs/screenshot.png
+
 # Credentials and local settings
 .env
 .env.*

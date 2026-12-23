@@ -4,6 +4,8 @@ An interactive 3D motorcycle in the browser: start it, rev it, ride it, and take
 
 [**Try the live demo**](https://zx25rsim-snowden-works.vercel.app)
 
+[![ZX-25R Sim Studio: a green and black ZX-25R in a 3D studio, with the throttle, brake, wheelie, light and explode controls below it](docs/screenshot.png)](https://zx25rsim-snowden-works.vercel.app)
+
 It runs on plain JavaScript and three.js, on desktop and touch screens, with no framework and no server code.
 
 > **Code only.** The 3D model, textures and sound recordings are private and are not in this repository. You can read the code and run the tests, but a full build needs the asset folder described in [docs/ASSETS.md](docs/ASSETS.md).
