@@ -8,6 +8,7 @@ export const CDA = .31; // luas x koefisien hambatan (m2) posisi nunduk
 const AK = [1.43, 1.06, 1, 1.25, 1.55]; // hambatan per sudut (-48, -24, 0, 24, 48 derajat) dari simulasi angin, relatif ke posisi normal
 export const aeroK = a => { const d = cl(a * 57.29578 / 24 + 2, 0, 4), i = Math.min(3, d | 0); return AK[i] + (AK[i + 1] - AK[i]) * (d - i); };
 export const WMAX = 50 * RAD, SMAX = 45 * RAD, KICK = 42; // KICK: torsi kopling pas dilepas mendadak (Nm)
+const TALL = 18, MW = 4.5; // burnout: torsi mesin maksimal yang kepakai (Nm) buat nentuin gigi ketinggian, berat putar roda belakang (kg)
 const muF = v => 1.1 * Math.exp(-.0032 * v); // cengkeram ban depan turun pelan-pelan makin kenceng
 export class Sim {
   constructor(startMeta) {
@@ -16,6 +17,8 @@ export class Sim {
     this.wf = 0; this.wr = 0; this.af = 0; this.ar = 0; this.sm = startMeta; this.ev = []; this.sweep = -1; this.acc = 0; this.auto = false; this.slip = 0; this.since = 1; this.gq = 0; this.gt = 0;
     // keseimbangan: th = sudut wheelie, ph = sudut stoppie (rad); qW/qS = permintaan slider 0..1
     this.qW = 0; this.qS = 0; this.th = 0; this.om = 0; this.ph = 0; this.op = 0; this.wp = 0; this.tp = 0; this.sp = 0; this.ride = 0; this.done = 0; this.sdone = false; this.msg = null; this.drag = 0; this.Nf = 1191; this.brk = 0;
+    // burnout: bp = tahap, u = kecepatan permukaan ban belakang (m/s), heat = panas ban 0..1, skid = seberapa keras ban ngegesek 0..1
+    this.bp = 0; this.bt = 1; this.u = 0; this.heat = 0; this.skid = 0; this.Fk = 0;
   }
   keyOn() { if (this.key) return; this.key = true; this.state = 'on'; this.sweep = 0; this.ev.push('key'); }
   keyOff() { if (!this.key) return; this.key = false; this.ev.push('key'); if (this.state === 'crank') this.ev.push('clipcut'); this.state = this.rpm > 50 ? 'stop' : 'off'; this.sweep = -1; }
@@ -28,7 +31,7 @@ export class Sim {
   queue(dt) { if (!this.gq) return; this.gt += dt; if (this.held) { if (this.gt > 3.5) this.gq = 0; return; } if (this.shift > 0 || this.since < .11) return; const d = Math.sign(this.gq); this.gq -= d; this.gt = 0; this.setGear(this.gear + d); }
   // gigi otomatis: naik sesuai bukaan gas, turun sambil blip, balik netral kalau berhenti
   autoStep(dt) {
-    const g = this.gear, th = this.oE >= 0 ? this.oE : this.thrS, rp = k => this.rp(k); this.still = this.v < .5 && th < .02 ? (this.still || 0) + dt : 0;
+    const g = this.gear, th = this.oE >= 0 ? this.oE : this.thrS, rp = k => this.rp(k); if (this.bp) { if (this.bp === 3 && g === 1 && this.rpm > 15800 && this.since > .5 && th > .7) this.setGear(2); return; } this.still = this.v < .5 && th < .02 ? (this.still || 0) + dt : 0;
     if (this.wp || this.th > 0) { if (g === 1 && this.wp === 3 && this.rpm > 15900 && this.since > .3) this.setGear(2); return; } if (this.qW > 0 && !this.done) return; if (this.sp) { if (g > 1 && rp(g - 1) < 9000 && this.since > .16) { this.setGear(g - 1); this.shift = 0; } return; }
     if (!g) { if (th > .03) this.setGear(1); return; } if (this.still > 1) { this.setGear(0); return; } if (this.shift > 0 || this.since < .4) return;
     const bk = Math.min(1, Math.max(this.bf, this.br) * 1.6), up = 6500 + 9800 * th, dn = 3000 + 5500 * th + 4300 * bk; this.shut = th < .03 ? (this.shut || 0) + dt : 0; // gas ditutup: tahan gigi dulu, engine brake
@@ -69,11 +72,32 @@ export class Sim {
       if (K === 0 && this.ph <= 0) this.sp = 0; else if (this.v < .25 && this.ph <= 0) { this.sp = 0; this.sdone = true; this.ev.push('stopend'); if (this.hiS < 4 * RAD) this.msg = { k: 'srendah', s: 1 }; }
     }
   }
+  // burnout: rem depan nahan motor, kopling dilepas mendadak, ban belakang kalah cengkeram terus muter di tempat
+  // bp 1: gas diangkat, kopling ditarik. 2: kopling dilepas (masih selip). 3: kopling nyambung, ban ngegesek lantai
+  muK() { const s = Math.max(0, this.u - this.v) / Math.max(this.u, 1); return .78 - .12 * this.heat + .45 * Math.exp(-16 * s * s); } // makin panas makin licin, makin nggak selip makin nempel
+  burn(dt) {
+    const S = SPEC, g = this.gear, th = this.thrS, v = this.v, run = this.state === 'run', Nr = S.m * G - this.Nf, sl = this.bp > 1 ? Math.max(0, this.u - v) : 0, k = cl(sl * this.Fk / 14000, 0, 1);
+    this.skid += (k - this.skid) * Math.min(1, dt * (k > this.skid ? 30 : 14)); this.heat = cl(this.heat + (k > .05 ? k * dt / 1.5 : -this.heat * dt / 7), 0, 1); this.bt += dt;
+    if (!this.bp) {
+      if (this.bt < .4 || !run || th < .35 || this.bf < .27 || v > 1.2 || this.wp || this.sp || this.th || this.ph || this.qW || this.qS || this.shift > 0) return;
+      if (!g) { if (!this.auto) this.msg = { k: 'bnetral' }; return; }
+      if (TALL * S.prim * S.gear[g] * S.fin * .93 / S.rR < .74 * Nr) { if (!this.auto) this.msg = { k: 'btinggi', g }; return; }
+      this.bp = 1; this.bt = 0; this.u = v;
+    }
+    const off = () => { this.bp = 0; this.bt = 0; };
+    if (!run || !g || this.wp || this.sp || this.qW || this.qS || th < .05 && (this.bf < .15 || this.u < 1.2)) return off();
+    if (this.bp === 1) { this.free = true; this.oE = 1; if (this.rpm > 6500 + 3500 * th || this.bt > .45) { this.bp = 2; this.bt = 0; } return; }
+    if (this.bp === 3) {
+      if (this.rpm < 1900 && this.shift <= 0 || this.bt > .3 && this.u - v < .12 * this.u) return off();
+      // rem depan dilepas: gas ditahan dikit biar ban pelan-pelan dapet cengkeram, motornya melesat ninggalin asap
+      if (this.bf < .15) { const q = S.prim * S.gear[g] * S.fin / S.rR; this.oE = -2; this.Fd = this.Fk - (MW + J * q * q) * (4 + .8 * (this.u - v)); }
+    }
+  }
   // kenapa wheelie-nya nggak jadi / turun: bandingin dorongan roda belakang sama yang dibutuhin buat ngangkat
   fail() { const S = SPEC, g = this.gear, w = this.rp(g), ls = cl((S.cut - w) / 250, 0, 1), F = tq(w) * ls * S.prim * S.gear[g] * S.fin * .93 / S.rR; this.msg = { k: this.hi > 8 * RAD ? 'turun' : 'berat', v: this.v, g, F, need: S.m * G * .61 / .65, cut: w > 16900 }; }
   step(dt) {
     // gas langsung ngikut tangan (jeda ~10 ms). snap = seberapa cepat ditarik, dipakai buat hentakan suara
-    const S = SPEC, run = this.state === 'run', t0 = this.thrS; this.thrS += (this.thr - t0) * Math.min(1, dt * 95); this.rate += ((this.thrS - t0) / dt - this.rate) * Math.min(1, dt * 45); this.snap = Math.max(this.snap * (1 - dt * 6.5), cl((this.rate - 2) / 9, 0, 1)); this.since += dt; this.trick(dt); if (run) { this.warm += dt; this.queue(dt); if (this.auto) this.autoStep(dt); }
+    const S = SPEC, run = this.state === 'run', t0 = this.thrS; this.thrS += (this.thr - t0) * Math.min(1, dt * 95); this.rate += ((this.thrS - t0) / dt - this.rate) * Math.min(1, dt * 45); this.snap = Math.max(this.snap * (1 - dt * 6.5), cl((this.rate - 2) / 9, 0, 1)); this.since += dt; this.trick(dt); this.burn(dt); if (run) { this.warm += dt; this.queue(dt); if (this.auto) this.autoStep(dt); }
     this.kick = Math.max(0, (this.kick || 0) - dt * 5); const g = this.gear, ratio = g ? S.prim * S.gear[g] * S.fin : 0, th = this.thrS;
     if (this.sweep >= 0) { this.sweep += dt; if (this.sweep > 2.1) this.sweep = -1; }
     if (this.state === 'crank') {
@@ -91,10 +115,16 @@ export class Sim {
     const fr = 2.2 + w / 17000 * 4.4 + (w / 17000) ** 2 * 1.6, k6 = Math.min(1, w / 6000), pump = g && this.shift <= 0 && !this.free ? .9 : .45; // gesekan + pumping (Nm)
     const id = run ? cl((this.idle() - w) / 260, -.2, 1) : 0, air = Math.min(1, th * 1.02), full = tq(w);
     let open = Math.min(1, air * (1 + 2.6 * (1 - w / 17000) * (1 - air))); // bukaan kecil udah narik banyak di rpm rendah
-    if (this.oE >= 0) open = this.oE; else if (this.oE === -2) { const Tn = this.Fd * S.rR / (ratio * .93); open = cl((Tn + fr * (1 + pump * k6)) / ((full + fr) * Math.max(.05, ls) + pump * fr * k6), 0, 1); const Tm = -fr * (1 + pump * k6); if (Tn < Tm) this.rbE = Math.min((Tm - Tn) * ratio * .93 / S.rR, S.m * G * .42); }
+    if (this.oE >= 0) open = this.oE; else if (this.oE === -2) { const Tn = this.Fd * S.rR / (ratio * .93); open = cl((Tn + fr * (1 + pump * k6)) / ((full + fr) * Math.max(.05, ls) + pump * fr * k6), 0, this.bp ? open : 1); const Tm = -fr * (1 + pump * k6); if (Tn < Tm) this.rbE = Math.min((Tm - Tn) * ratio * .93 / S.rR, S.m * G * .42); }
     const Tid = ign * Math.max(0, id) * (fr + 6) + (run && open < .02 && w < this.idle() + 250 ? ign * fr * cl((this.idle() + 250 - w) / 250, 0, 1) : 0), Te = ign * open * (full + fr) * ls + Math.max(0, Tid) - fr * (1 + pump * (1 - open) * k6);
     const lt = ign ? cl(open * 1.05, 0, 1) * (1 - this.lim * (.14 + .1 * Math.sin(this.lt * 118))) : 0; this.open = open; this.load += (lt - this.load) * Math.min(1, dt * (ign ? 75 : 60));
     if (this.free) { this.slip = 0; this.rpm = Math.max(run ? 900 : 0, w + Te / J * dt * 9.549); this.roll(dt, 0, 0); return; } // kopling ditarik
+    if (this.bp > 1) { // ban selip: mesin ngadu sama gesekan ban, bukan sama berat motor
+      const q = ratio / S.rR, Fk = this.Fk = this.muK() * (S.m * G - this.Nf), Fb = this.br * S.m * G * .42; this.slip = +(this.bp === 2);
+      if (this.bp === 2) { const T = KICK * Math.min(1, this.bt / .05); this.rpm = Math.max(2300, w + (Te - T) / J * dt * 9.549); this.u = Math.max(this.v, this.u + (T * q * .93 - Fk - Fb) / MW * dt); if (this.u * q * 9.549 >= this.rpm || this.bt > .5) { this.bp = 3; this.bt = 0; } }
+      else { this.u = Math.max(this.v, this.u + (Te * q * .93 - Fk - Fb) / (MW + J * q * q) * dt); this.rpm = w + (this.u * q * 9.549 - w) * Math.min(1, dt * 45); }
+      this.roll(dt, Fk, 0); return;
+    }
     if (this.shift > 0 && this.blip && run) { this.rpm = w + (Math.min(wl, 17000) - w) * Math.min(1, dt * 26); this.load += (Math.max(.55, open * .9) - this.load) * Math.min(1, dt * 60); this.roll(dt, 0, 0); return; } // auto-blip: gas dibuka sebentar biar putaran nyambung
     if (!g || this.shift > 0 || !run) {
       this.rpm = Math.max(0, w + Te / (run ? J : .02) * dt * 9.549); if (this.state === 'stop') { this.rpm -= 1500 * dt; if (this.rpm < 40) { this.rpm = 0; this.state = this.key ? 'on' : 'off'; } }
@@ -113,17 +143,18 @@ export class Sim {
     const S = SPEC, m = S.m, v = this.v, c = this.cg(this.sp > 0 || this.ph > 0), r = this.ride, st = Math.sin(this.th), hD = this.ph > 0 || r < 0 ? .78 : .68 + .3 * st, cda = CDA * aeroK(this.th > 0 ? this.th : -this.ph), D = this.drag = .6 * cda * v * v, R = v > .02 ? 32 : 0;
     // beban tiap roda: ngerem mindahin berat ke depan, ngegas ke belakang
     let Nf = this.th > 0 ? 0 : this.ph > 0 ? m * G : cl((m * G * c.b - m * this.acc * c.h - D * hD) / S.L, 0, m * G); this.Nf = Nf; const Nr = m * G - Nf, mu = muF(v);
-    F = cl(F, -1.2 * Nr, 1.2 * Nr); const Bf = v > 0 ? Math.min(this.fbE >= 0 ? this.fbE : this.bf * m * G * 1.05, mu * Nf) : 0, Br = v > 0 ? Math.min((this.sp ? 0 : this.br * m * G * .42) + this.rbE, 1.05 * Nr) : 0; this.brk = Bf + Br;
+    F = cl(F, -1.2 * Nr, 1.2 * Nr); let Bf = Math.min(this.fbE >= 0 ? this.fbE : this.bf * m * G * 1.05, mu * Nf), Br = this.bp > 1 ? 0 : Math.min((this.sp ? 0 : this.br * m * G * .42) + this.rbE, 1.05 * Nr); this.brk = v > 0 ? Bf + Br : 0;
+    if (v === 0) { Bf = Math.min(Bf, Math.max(0, F)); Br = Math.min(Br, Math.max(0, F - Bf)); } // lagi diam: rem cuma nahan sebesar dorongannya
     let a = (F - D - R - Bf - Br) / (m + (ratio ? J * ratio * ratio / S.rR / S.rR : 0));
     if (v > 0 && this.state !== 'run' && this.state !== 'crank') a -= 1.7; // mesin mati: motor pelan-pelan berhenti
-    let nv = v + a * dt; if (nv < 0) nv = 0; this.acc = (nv - v) / dt; this.v = nv;
+    let nv = v + a * dt; if (nv < 0 || nv < .02 && F <= 0) nv = 0; this.acc = (nv - v) / dt; this.v = nv;
     // momen terhadap titik nempel ban: dorongan x tinggi titik berat, lawan berat x jaraknya ke roda
     const IP = S.I + m * (c.X * c.X + c.Z * c.Z);
     if (this.ph <= 0) { const M = m * this.acc * c.Z + D * hD - m * G * c.X + this.yank; if (this.th > 0 || M > 0 && this.wp) { this.om += M / IP * dt; this.th += this.om * dt; if (this.th <= 0) { if (this.om < -.35) { this.hit = -this.om; this.ev.push('land'); } this.th = 0; this.om = 0; } } }
     if (this.th <= 0) { const M = -m * this.acc * c.Z - D * hD - m * G * c.X; if (this.ph > 0 || M > 0 && this.sp) { this.op += M / IP * dt; this.ph += this.op * dt; if (this.ph <= 0) { if (this.op < -.35) { this.hit = -this.op; this.ev.push('landR'); } this.ph = 0; this.op = 0; } } }
     // roda yang lagi di udara muter bebas, yang nempel ngikut lantai
     if (this.th > .02) this.wf -= this.wf * (.05 + this.bf * 9) * dt; else this.wf += (nv / S.rF - this.wf) * Math.min(1, dt * 14);
-    if (this.ph > .02) this.wr -= this.wr * Math.min(1, .25 + this.br * 9) * dt; else this.wr += (nv / S.rR - this.wr) * Math.min(1, dt * 20);
+    if (this.ph > .02) this.wr -= this.wr * Math.min(1, .25 + this.br * 9) * dt; else if (this.bp > 1) this.wr = this.u / S.rR; else this.wr += (nv / S.rR - this.wr) * Math.min(1, dt * 20);
     this.af += this.wf * dt; this.ar += this.wr * dt;
   }
 }

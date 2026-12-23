@@ -12,7 +12,7 @@ const invokedFrom = process.cwd();
 process.chdir(path.dirname(fileURLToPath(import.meta.url)));
 
 const ASSETS = process.env.ZX25R_ASSETS ? path.resolve(invokedFrom, process.env.ZX25R_ASSETS) : path.resolve('assets');
-const CORE = ['model.bin', 'model.json', 'engine.flac', 'engine.json', 'pops.bin', 'aero.bin', 'aero.json'];
+const CORE = ['model.bin', 'model.json', 'engine.flac', 'engine.json', 'pops.bin', 'skid.flac', 'aero.bin', 'aero.json'];
 const asset = f => path.join(ASSETS, f);
 
 const missing = CORE.filter(f => !fs.existsSync(asset(f)));

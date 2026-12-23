@@ -11,6 +11,7 @@ The build looks for them in `./assets`, or in the folder set by `ZX25R_ASSETS`.
 | `engine.flac` | Engine recording used by the sound engine |
 | `engine.json` | Analysis of that recording: rpm curve, firing cycles, starter section |
 | `pops.bin` | Backfire samples, 16-bit mono at 48 kHz |
+| `skid.flac` | Tyre squeal loop, made from a CC0 recording in [USC SSE Library: Vehicles](https://archive.org/details/SSE_Library_VEHICLES) |
 | `aero.bin` | Airflow lines and a surface pressure map for five bike angles |
 | `aero.json` | Sizes and value ranges for `aero.bin` |
 | `tex/*.webp` | Paint, decals, tyres, gauge, studio floor and environment light |

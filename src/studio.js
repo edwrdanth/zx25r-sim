@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { U, VPARS, depthMat } from './model.js';
+import { FLOOR } from './burnout.js';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 // lampu studio, sama kayak di file .blend: baris matrix, watt, ukuran, warna
 export const LIGHTS = {
@@ -22,7 +23,7 @@ function areaE(l, p, n) {
     const d2 = x * x + y * y + z * z, d = Math.sqrt(d2); x /= d; y /= d; z /= d; const c1 = Math.max(0, x * n[0] + y * n[1] + z * n[2]), c2 = Math.max(0, x * m[0][2] + y * m[1][2] + z * m[2][2]); e += L * c1 * c2 / d2;
   } return e * l[2] * l[3] / 36;
 }
-export function makeStudio(renderer, scene, tex) {
+export function makeStudio(renderer, scene, tex, smoke) {
   const im = tex.env.image, cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, 128, 64); const px = cx.getImageData(0, 0, 128, 64).data, HS = .32;
   // ---- env buat pantulan
   const es = new THREE.Scene(), sky = new THREE.Mesh(new THREE.SphereGeometry(40, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { t: { value: tex.env }, k: { value: HS * 3 } }, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `uniform sampler2D t; uniform float k; varying vec3 d; void main(){ vec3 e=normalize(d); float c=cos(2.1),s=sin(2.1); e=vec3(c*e.x-s*e.y,s*e.x+c*e.y,e.z); vec2 u=vec2(.5-atan(e.y,e.x)*.15915494,asin(clamp(e.z,-1.,1.))*.31830989+.5); vec3 v=textureLod(t,u,0.).rgb; gl_FragColor=vec4(v*v*k,1.); }` }));
@@ -57,12 +58,13 @@ export function makeStudio(renderer, scene, tex) {
   let hd = 0; for (let j = 0; j < 32; j++) for (let i = 0; i < 128; i++) { const th = (j + .5) / 64 * PI, o = (j * 128 + i) * 4; hd += ((px[o] + px[o + 1] + px[o + 2]) / 765) ** 2 * 3 * HS * Math.cos(th) * Math.sin(th) * PI / 64 * 2 * PI / 128; } for (let i = 0; i < G * G; i++) fd[i * 4 + 2] += hd;
   const ft = new THREE.DataTexture(fd, G, G, THREE.RGBAFormat, THREE.FloatType); ft.minFilter = ft.magFilter = THREE.LinearFilter; ft.needsUpdate = true;
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); for (const n of ['floor_d', 'floor_r', 'floor_n']) { const t = tex[n]; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; }
-  const fu = { uFd: { value: tex.floor_d }, uFr: { value: tex.floor_r }, uFn: { value: tex.floor_n }, uFt: { value: ft }, uCt: { value: c0.texture }, uRA: { value: null }, uRB: { value: null }, uRes, uRf: { value: 1 }, uFl: { value: new THREE.Vector4(.68, .78, 1, 1) }, uLt: U.uLt, uNt: U.uNt, uBrk: U.uBrk, uKey: U.uKey, uFire: U.uFire, uHp: { value: Array.from({ length: 7 }, () => V3(0, 0, 0)) }, uHd: { value: [V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)] }, uHk: { value: 1 } };
+  const fu = { uFd: { value: tex.floor_d }, uFr: { value: tex.floor_r }, uFn: { value: tex.floor_n }, uFt: { value: ft }, uCt: { value: c0.texture }, uRA: { value: null }, uRB: { value: null }, uRes, uRf: { value: 1 }, uFl: { value: new THREE.Vector4(.68, .78, 1, 1) }, uLt: U.uLt, uNt: U.uNt, uBrk: U.uBrk, uKey: U.uKey, uFire: U.uFire, uHp: { value: Array.from({ length: 7 }, () => V3(0, 0, 0)) }, uHd: { value: [V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)] }, uHk: { value: 1 }, ...smoke };
   const LP = [[.815, 0, .762], [.59, .215, .622], [.59, -.215, .622], [-.91, .18, .805], [-.91, -.18, .805], [-.845, 0, .915], [-.6, -.19, .385]];
   const lamps = (B, k) => { LP.forEach((p, i) => fu.uHp.value[i].set(...p).applyMatrix4(B)); fu.uHd.value.forEach((v, i) => v.setFromMatrixColumn(B, i).normalize()); fu.uHk.value = k; };
   const fm = new THREE.MeshStandardMaterial({ roughness: .4, metalness: 0 }); fm.onBeforeCompile = s => {
     Object.assign(s.uniforms, fu); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=(modelMatrix*vec4(position,1.)).xyz;');
     let f = s.fragmentShader; f = f.slice(0, f.indexOf('void main() {')).replace('#include <common>', `#include <common>\nvarying vec3 vP; uniform sampler2D uFd,uFr,uFn,uFt,uCt,uRA,uRB; uniform vec2 uRes; uniform float uRf,uNt,uBrk,uKey,uHk,uFire; uniform vec4 uFl,uLt; uniform vec3 uHp[7],uHd[3];
+${FLOOR.pars}
 vec3 zxPt(vec3 L,float s,vec3 c){ vec3 d=L-vP; float q=dot(d,d)+.004,e=sqrt(q); return c*max(d.z,0.)/(q*e)*max(0.,.3-.7*s*dot(d/e,uHd[0])); }
 vec3 zxBeam(){ vec3 d=vP-uHp[0]; float D=length(d); d/=D; float f=dot(d,uHd[0]); if(f<=.02) return vec3(0.); float az=atan(dot(d,uHd[1]),f),el=asin(clamp(dot(d,uHd[2]),-1.,1.)),a2=az*az;
   float lo=(exp(-a2/.2)*exp(-(el+.05)*(el+.05)/.02)*smoothstep(.015,-.035,el)*90.+exp(-a2/.32-(el+.24)*(el+.24)/.028)*30.+exp(-a2/.75)*exp(-el*el/.22)*8.),hi=exp(-a2/.07-(el+.015)*(el+.015)/.012)*240.+exp(-a2/.3-el*el/.12)*14.; float b=(uLt.x*lo+uLt.y*hi)*max(uHp[0].z-vP.z,0.)/(D*D*D); return vec3(.84,.92,1.)*b/(1.+b*.22); }
@@ -73,9 +75,10 @@ void main(){
   vec3 tn=texture2D(uFn,uv).xyz*2.-1.; vec2 nx=tn.xy*.55; nx=mat2(c5,-s5,s5,c5)*nx; vec3 N=normalize(vec3(nx,1.)); vec3 Vw=normalize(cameraPosition-vP);
   vec2 cu=vP.xy/vec2(${(EXT[0] * 2).toFixed(2)},${(EXT[1] * 2).toFixed(2)})+.5; vec2 ce=smoothstep(vec2(0.),vec2(.06),cu)*smoothstep(vec2(0.),vec2(.06),1.-cu); vec4 ct=texture2D(uCt,cu)*ce.x*ce.y; vec3 E=texture2D(uFt,vP.xy/${(FX * 2).toFixed(1)}+.5).rgb;
   float sk=1.-(1.-ct.b)*(1.-min(1.,ct.a*1.15)), st=1.-(1.-ct.r*.85)*(1.-min(1.,ct.g*1.05)*.86), ao=1.-(1.-ct.r*.9)*(1.-ct.g*.72);
+  ${FLOOR.pre}
   vec3 col=al*vec3(1.,.995,.985)*.31830989*(E.r*(1.-sk)*vec3(1.,.965,.92)+E.g*(1.-st)*vec3(1.,.98,.95)+E.b*(1.-ao)*vec3(.93,.97,1.))*uFl.x*uNt;
   vec3 R=reflect(-Vw,N); R.z=max(R.z,.01); vec3 P=vP-vec3(0.,0.,.58); float bb=dot(P,R),cc=dot(P,P)-3.8*3.8; float t=cc<0.?-bb+sqrt(bb*bb-cc):0.; vec3 Rd=normalize(P+R*t); vec3 er=textureLod(envMap,envMapRotation*Rd,roughnessToMip(ro)).rgb*uFl.y*uNt;
-  vec2 su=gl_FragCoord.xy/uRes; su.x=1.-su.x; vec2 of=nx*vec2(-.05,.05); vec4 ra=texture2D(uRA,su+of),rb=texture2D(uRB,su+of); vec4 rf=mix(rb,ra,clamp(ct.r*1.1,0.,1.)*.8); vec3 sp=mix(er,er*(1.-rf.a)+rf.rgb,uRf);
+  vec2 su=gl_FragCoord.xy/uRes; su.x=1.-su.x; vec2 of=nx*vec2(-.05,.05); vec4 ra=texture2D(uRA,su+of),rb=texture2D(uRB,su+of); vec4 rf=mix(rb,ra,clamp(ct.r*1.1,0.,1.)*.8); vec3 sp=mix(er,er*(1.-rf.a)+rf.rgb,uRf); ${FLOOR.post}
   float nv=clamp(dot(N,Vw),.02,1.); vec2 ab=textureLod(dfgLUT,vec2(ro,nv),0.).rg; col+=sp*(.04*ab.x+ab.y)*mix(1.,1.-.55*ct.r,.8)*uFl.z;
   float k=smoothstep(1.7,4.6,length(vP.xy)); vec3 lp=(uLt.x+uLt.y+uLt.z+uLt.w+uKey+uFire>.001)?zxLamps()*(1.-smoothstep(5.,8.6,length(vP.xy)))*(al*.35+.02):vec3(0.); gl_FragColor=vec4(mix(col,zxBack(gl_FragCoord.xy/uRes)*uNt,k)+lp*(1.-ct.r*.7),0.);
 }`; s.fragmentShader = f; fm.userData.sh = s;

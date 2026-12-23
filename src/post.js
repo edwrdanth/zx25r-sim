@@ -28,10 +28,10 @@ void main(){ vec3 c=texture2D(t,u).rgb+texture2D(bl,u).rgb*bk; c=agx(c*ex); c=mi
   const render = (scene, cam, s) => {
     renderer.setRenderTarget(main); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, cam);
     const q = spin.uniforms; q.t.value = main.texture; q.z.value = main.depthTexture; q.hist.value = h0.texture; q.vp.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); q.iv.value.copy(q.vp.value).invert(); q.cF.value.set(s.cF.x, s.cF.y, s.cF.z, s.aF); q.cR.value.set(s.cR.x, s.cR.y, s.cR.z, s.aR); q.ax.value.copy(s.nR); q.axF.value.copy(s.nF); q.k.value = first ? 1 : s.k; first = false;
-    go(spin, h1); [h0, h1] = [h1, h0];
-    let src = h0; for (let i = 0; i < 6; i++) { down.uniforms.t.value = src.texture; down.uniforms.p.value.set(.5 / src.width, .5 / src.height).multiplyScalar(i ? 2 : 1); down.uniforms.th.value = i ? 0 : 1.6; go(down, b[i * 2]); src = b[i * 2]; }
+    go(spin, h1); [h0, h1] = [h1, h0]; let im = h0; if (s.smoke && s.smoke.act) { s.smoke.pass(cam, h0.texture, main.depthTexture, h1); im = h1; } // asap ditimpa di gambar terpisah, h0 tetap bersih buat akumulasi
+    let src = im; for (let i = 0; i < 6; i++) { down.uniforms.t.value = src.texture; down.uniforms.p.value.set(.5 / src.width, .5 / src.height).multiplyScalar(i ? 2 : 1); down.uniforms.th.value = i ? 0 : 1.6; go(down, b[i * 2]); src = b[i * 2]; }
     let acc = b[10]; for (let i = 4; i >= 0; i--) { up.uniforms.t.value = b[i * 2].texture; up.uniforms.s.value = acc.texture; up.uniforms.p.value.set(1 / acc.width, 1 / acc.height); go(up, b[i * 2 + 1]); acc = b[i * 2 + 1]; }
-    out.uniforms.t.value = h0.texture; out.uniforms.bl.value = acc.texture; go(out, null);
+    out.uniforms.t.value = im.texture; out.uniforms.bl.value = acc.texture; go(out, null);
   };
   return { resize, render, out, get main() { return main; } };
 }

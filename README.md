@@ -15,6 +15,7 @@ It runs on plain JavaScript and three.js, on desktop and touch screens, with no 
 - **Physics:** engine, clutch, six gears, rev limiter, tyre grip, drag, suspension and weight transfer. Wheelies and stoppies come from the forces, so they fail when the speed or the throttle is wrong, and the app tells you why.
 - **Engine sound:** a recording is cut into firing cycles and put back together live to follow rpm and load. Starter, idle, limiter and engine braking are included.
 - **Backfire:** pops and flames when you close the throttle at high rpm.
+- **Burnout:** hold the front brake and open the throttle in first or second gear. The rear tyre breaks loose, heats up, squeals, smokes and leaves rubber on the floor. Let go of the brake and the bike launches.
 - **Moving parts:** steering, fork, swingarm, chain, sprockets, levers, pedals, ignition key and a working gauge.
 - **Lights:** low and high beam, turn signals, hazards, brake light, and a night studio.
 - **Aero view:** airflow lines and surface pressure from a rough wind simulation of the model.
@@ -61,6 +62,7 @@ Both outputs contain the assets, so `dist/` must not be committed.
 | Auto gears | `T` | Camera | `1` to `5` |
 | Wheelie (hold) | `F` | Mute | `M` |
 | Stoppie (hold) | `G` | Show or hide the guide | `K` |
+| Burnout (hold) | `R` | | |
 
 ## Code map
 
@@ -73,6 +75,7 @@ Both outputs contain the assets, so `dist/` must not be committed.
 | `src/studio.js`, `src/post.js` | Studio lighting, floor reflection, motion blur, bloom, colour |
 | `src/enginecore.js`, `src/audio.js`, `src/sfx.js` | Engine sound and effects |
 | `src/backfire.js` | Exhaust flames |
+| `src/burnout.js` | Tyre smoke and rubber marks |
 | `src/aero.js` | Airflow and pressure view |
 | `src/explode.js` | Exploded view |
 | `build.mjs` | Build script |
@@ -85,5 +88,7 @@ Comments inside `src/` are in Indonesian.
 No open-source license has been chosen yet, so all rights are reserved.
 
 Built with [three.js](https://threejs.org) (MIT), [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT), [esbuild](https://esbuild.github.io) (MIT) and the [Barlow](https://github.com/jpt/barlow) typeface (SIL Open Font License).
+
+Tyre squeal: [USC SSE Library: Vehicles](https://archive.org/details/SSE_Library_VEHICLES) (CC0).
 
 This is an unofficial fan project. It is not affiliated with or endorsed by Kawasaki. Kawasaki, Ninja and ZX-25R are trademarks of their owner.

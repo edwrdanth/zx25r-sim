@@ -5,7 +5,7 @@ export const U = {
   uB: { value: Array.from({ length: 22 }, () => new THREE.Matrix4()) }, uOff: { value: null }, uQ: { value: new THREE.Vector4() }, uEx: { value: 0 },
   uKey: { value: 0 }, uBrk: { value: 0 }, uPass: { value: 0 }, uLCD: { value: null }, uOn: { value: 1 }, uSH: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) },
   // lampu: uLt = (dekat, jauh, sein kiri, sein kanan), uNt = terang studio (1 = normal). Aero: uAe = kuat warna tekanan, uCp = peta tekanan, uCm = (pose a, pose b, campur)
-  uLt: { value: new THREE.Vector4() }, uNt: { value: 1 }, uFire: { value: 0 }, uBI: { value: new THREE.Matrix4() }, uAe: { value: 0 }, uCp: { value: null }, uCm: { value: new THREE.Vector4(2, 2, 0, 0) },
+  uLt: { value: new THREE.Vector4() }, uNt: { value: 1 }, uFire: { value: 0 }, uBI: { value: new THREE.Matrix4() }, uAe: { value: 0 }, uCp: { value: null }, uCm: { value: new THREE.Vector4(2, 2, 0, 0) }, uYw: { value: new THREE.Matrix4() }, // uYw: buntut motor geser waktu burnout (cuma dipakai rantai, bagian lain sudah ikut uB)
 };
 const VPARS = /* glsl */`
 #ifdef ZX_CHAIN
@@ -15,14 +15,14 @@ attribute float aPart; attribute vec2 aBone; uniform mat4 uB[22]; uniform sample
 #endif
 attribute float aW; attribute vec2 aAO; uniform float uEx; uniform mat4 uBI; varying vec3 vBo;
 #ifdef ZX_CHAIN
-uniform mat4 uB0;
+uniform mat4 uB0,uYw;
 #endif
 varying vec3 vR; varying float vAO; varying float vSpin; varying vec3 vWn; varying float vWz; varying float vHl;
 mat4 zxM; vec3 zxR; vec3 zxT; float zxE;
 void zxInit(){
 #ifdef ZX_CHAIN
   vec2 e=aLink.zw-aLink.xy; e/=max(length(e),1e-6); zxR=position; vec2 n=vec2(-e.y,e.x); vec2 q=aLink.xy+e*position.x+n*position.z;
-  zxM=mat4(vec4(e.x,0.,e.y,0.),vec4(0.,1.,0.,0.),vec4(n.x,0.,n.y,0.),vec4(0.,0.,0.,1.)); zxT=vec3(q.x,position.y,q.y)+mat3(uB0)*uChainOff.xyz; zxE=length(uChainOff.xyz); vSpin=.5; vHl=0.;
+  zxM=mat4(vec4(e.x,0.,e.y,0.),vec4(0.,1.,0.,0.),vec4(n.x,0.,n.y,0.),vec4(0.,0.,0.,1.)); zxM=uYw*zxM; zxT=(uYw*vec4(q.x,position.y,q.y,1.)).xyz+mat3(uB0)*uChainOff.xyz; zxE=length(uChainOff.xyz); vSpin=.5; vHl=0.;
 #else
   zxR=position*uQ.w+uQ.xyz; int a=int(aBone.x+.5), b=int(aBone.y+.5); zxM=aW>.996?uB[a]:uB[a]*aW+uB[b]*(1.-aW); int i=int(aPart+.5); vec4 o=texelFetch(uOff,ivec2(i%64,i/64),0);
   vec3 d=vec3(o.x,o.y+o.w*(zxR.y>0.?1.:-1.),o.z); zxE=length(d); zxT=(zxM*vec4(zxR,1.)).xyz+mat3(uB[0])*d; vSpin=(a==3||a==5||a==6)?1.:0.; vHl=texelFetch(uOff,ivec2(i%64,i/64+32),0).x;
@@ -211,7 +211,7 @@ export async function loadModel({ json, bin, tex, link, onProgress }) {
     if (!(++k % 12)) { onProgress && onProgress(k / json.mats.length); await new Promise(r => setTimeout(r)); }
   }
   // rantai: 110 mata, instancing
-  const cu = { uChainOff: { value: new THREE.Vector4() }, uB0: { value: U.uB.value[0] } }, cm = patch(new THREE.MeshStandardMaterial({ metalness: 1, roughness: .38, side: THREE.DoubleSide }), 'chain', { color: 'diffuseColor.rgb=mix(vec3(.115,.098,.082),vec3(.31,.3,.285),smoothstep(.35,.8,vAO)*.8+.2*zxN(vR*300.));' }, cu, { ZX_CHAIN: 1 });
+  const cu = { uChainOff: { value: new THREE.Vector4() }, uB0: { value: U.uB.value[0] }, uYw: U.uYw }, cm = patch(new THREE.MeshStandardMaterial({ metalness: 1, roughness: .38, side: THREE.DoubleSide }), 'chain', { color: 'diffuseColor.rgb=mix(vec3(.115,.098,.082),vec3(.31,.3,.285),smoothstep(.35,.8,vAO)*.8+.2*zxN(vR*300.));' }, cu, { ZX_CHAIN: 1 });
   const links = [0, 1].map(q => { const L = json.chain.links[q], g = new THREE.InstancedBufferGeometry(), N = new THREE.InterleavedBuffer(new Int8Array(dec(L.N, L.nv, 4)), 4), A = new THREE.InterleavedBuffer(new Uint8Array(dec(L.A, L.nv, 4)), 4); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dec(L.P, L.nv, 12)), 3)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(N, 3, 0, true)); g.setAttribute('aW', new THREE.InterleavedBufferAttribute(N, 1, 3, true)); g.setAttribute('aAO', new THREE.InterleavedBufferAttribute(A, 2, 0, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(dec(L.I, L.ni, 4, 'i')), 1)); const at = new THREE.InstancedBufferAttribute(new Float32Array(55 * 4), 4); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aLink', at); g.instanceCount = 55; const me = new THREE.Mesh(g, cm); me.name = 'chain' + q; me.frustumCulled = false; root.add(me); all.push(me); return at; });
   const setChain = l => { for (let i = 0; i < 110; i++) { const a = links[i & 1].array, j = (i >> 1) * 4; a[j] = l[i * 4]; a[j + 1] = l[i * 4 + 1]; a[j + 2] = l[i * 4 + 2]; a[j + 3] = l[i * 4 + 3]; } links[0].needsUpdate = links[1].needsUpdate = true; };
   return { root, all, glass, decals, off, offT, chainOff: cu.uChainOff.value, setChain, parts: json.parts };

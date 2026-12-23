@@ -16,7 +16,7 @@ const KS = kik(KE, 0), KF1 = kfr(KE, KS.clone().sub(KE), Y).invert(), KD = KQ.cl
 const NL = 110, RA = 15.886e-3 * 48 / (2 * Math.PI), RB = 15.886e-3 * 14 / (2 * Math.PI);
 const ang = v => Math.atan2(v.z, v.x);
 export class Rig {
-  constructor(B) { this.B = B; this.dive = 0; this.squat = 0; this.vd = 0; this.vs = 0; this.link = new Float32Array(NL * 4); this.p = { wheelie: 0, stoppie: 0, steer: 0, thr: 0, bf: 0, br: 0, clutch: 0, shift: 0, wf: 0, wr: 0, needle: 0, key: 0 }; this.kw = 0; this.kv = 0; this.kl = 0; this.hash = ''; }
+  constructor(B) { this.B = B; this.dive = 0; this.squat = 0; this.vd = 0; this.vs = 0; this.link = new Float32Array(NL * 4); this.p = { wheelie: 0, stoppie: 0, steer: 0, thr: 0, bf: 0, br: 0, clutch: 0, shift: 0, wf: 0, wr: 0, needle: 0, key: 0, yaw: 0 }; this.yw = new Matrix4(); this.kw = 0; this.kv = 0; this.kl = 0; this.hash = ''; }
   // per dan peredam: target dari percepatan (m/s2)
   susp(dt, acc, shake) {
     const p = this.p, tf = p.wheelie > .01 ? -.024 : Math.max(-.02, Math.min(.05, -acc * .0046 + p.stoppie * .02)), tr = p.stoppie > .01 ? -.022 : Math.max(-.018, Math.min(.03, acc * .0034 + p.wheelie * .012));
@@ -51,6 +51,8 @@ export class Rig {
     const gp = rot(GP, Y, -p.shift * .13), gs = rot(GS, Y, -p.shift * .1); B[13].copy(mul(b, gp)); B[15].copy(mul(b, gs)); { const h = RH.clone().applyMatrix4(gp), e2 = RT.clone().applyMatrix4(gs), t = -(ang(e2.sub(h)) - ang(RT.clone().sub(RH))); B[14].copy(mul(b, mul(mov(h.x - RH.x, 0, h.z - RH.z), rot(RH, Y, t)))); }
     B[16].copy(b); { const r = p.needle; B[17].copy(mul(b, rot(NP, NA, -(13.2 * r + 6.8 * Math.min(2 * r, 1)) * Math.PI / 180))); }
     this.chain(AR.clone().applyMatrix4(S), SP.clone().applyMatrix4(b)); this.axF = AF.clone().applyMatrix4(fk); this.axR = AR.clone().applyMatrix4(S);
+    // burnout: buntut geser, motor muter di titik ban depan nempel lantai
+    if (p.yaw) { this.yw.copy(rot(V(AF.x, 0, 0), V(0, 0, 1), p.yaw)); for (const m of B) m.premultiply(this.yw); this.axF.applyMatrix4(this.yw); this.axR.applyMatrix4(this.yw); } else this.yw.identity();
   }
   chain(A, C) {
     const dx = C.x - A.x, dz = C.z - A.z, D = Math.hypot(dx, dz), ph = Math.atan2(dz, dx), be = Math.acos((RA - RB) / D), P = this.pts || (this.pts = new Float64Array(184)), L = this.len || (this.len = new Float64Array(91)); let n = 0;

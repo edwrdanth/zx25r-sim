@@ -64,3 +64,21 @@ test('stoppies lift the rear wheel, and normal hard braking does not', () => {
   const [a, s] = lift({ qS: .8 }); between(a, 10, 45.5, 'stoppie angle'); between(s.v, 0, .1, 'speed at the end');
   assert.equal(lift({ bf: 1 })[0], 0);
 });
+
+test('a burnout spins the rear tyre while the front brake holds the bike', () => {
+  const s = riding(0, { thr: 1, bf: .8 }); let v = 0;
+  run(s, 3, () => { v = Math.max(v, s.v); });
+  between(v * 3.6, 0, 1, 'the nudge in km/h when the clutch bites'); assert.equal(s.v, 0, 'the brake holds the bike'); between(s.u, 20, 30, 'tyre surface speed in m/s');
+  assert.ok(s.skid > .5 && s.heat > .9, 'the tyre slides and gets hot'); assert.equal(s.gear, 2, 'auto gears shift to second');
+  s.thr = 0; run(s, 1.5); s.bf = 0; run(s, 3);
+  assert.equal(s.bp, 0); between(s.skid, 0, .01, 'slip afterwards'); assert.equal(s.v, 0, 'the bike ends up standing still');
+});
+
+test('letting go of the brake turns a burnout into a launch', () => {
+  const s = run(riding(0, { thr: 1, bf: .8 }), 2); s.bf = 0; run(s, 3);
+  assert.equal(s.bp, 0, 'the tyre grips again'); between(s.v * 3.6, 35, 80, 'speed three seconds later');
+});
+
+test('no burnout in neutral or in a tall gear', () => {
+  for (const [gear, k] of [[0, 'bnetral'], [3, 'btinggi']]) { const s = riding(0, { auto: false, gear, thr: 1, bf: .8 }); run(s, 1); assert.equal(s.bp, 0); assert.equal(s.msg?.k, k); assert.equal(s.v, 0); }
+});
