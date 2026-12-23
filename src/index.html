@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14171a">
+<title>ZX-25R Sim Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2317191b'/%3E%3Cpath d='M9 8h15l-1 4-9 8h8l-1 4H7l1-4 9-8H8z' fill='%2366cc22'/%3E%3C/svg%3E">
+<style>/*CSS*/</style>
+</head>
+<body>
+<canvas id="c" aria-label="3D ZX-25R motorcycle in a studio" role="img"></canvas>
+<header>
+  <h1>ZX-25R</h1>
+  <div class="tools">
+    <div class="seg" id="views" role="group" aria-label="Camera view"><button data-v="depan">Front</button><button data-v="samping">Side</button><button data-v="belakang">Rear</button><button data-v="rantai">Chain</button><button data-v="kokpit">Cockpit</button></div>
+    <div class="seg" id="mode"><button id="aerob" aria-pressed="false">Aero</button><button id="night" aria-pressed="false">Night</button><button id="bfb" aria-pressed="true" title="Exhaust pops and flames">Backfire</button><button id="kb" aria-pressed="false" aria-controls="keys" title="Show or hide the keyboard shortcuts (K)">Keys</button></div>
+    <label class="vol"><span>Sound</span><input id="vol" type="range" min="0" max="100" value="80"></label>
+    <label class="q"><span>Quality</span><select id="q"><option value="-1">Auto</option><option value="2">High</option><option value="1">Medium</option><option value="0">Low</option></select></label>
+  </div>
+</header>
+<section id="aero" aria-label="Aerodynamics" hidden>
+  <div class="seg" id="am"><button data-a="1">Airflow</button><button data-a="2">Pressure</button></div>
+  <dl><div class="big"><dt>Air drag</dt><dd><output id="aN">0</output> N</dd></div><div><dt id="aVl">Wind</dt><dd id="aV"></dd></div><div><dt>Equal to pushing</dt><dd id="aK"></dd></div><div><dt>Power used</dt><dd id="aP"></dd></div></dl>
+  <div class="lg" aria-hidden="true"><i></i><span id="l0"></span><span id="l1"></span></div>
+  <p id="an" aria-live="polite"></p><p class="sm">Rough airflow simulation of this 3D model without a rider. Figures are estimates.</p>
+</section>
+<aside id="keys" aria-label="Keyboard shortcuts" hidden>
+  <div class="kh"><h2>Keyboard</h2><button id="kx">Hide</button></div>
+  <dl><div><dt>Ignition</dt><dd><kbd data-k="i">I</kbd></dd></div><div><dt>Start engine</dt><dd><kbd data-k="enter">Enter</kbd></dd></div><div><dt>Throttle<i>hold</i></dt><dd><kbd data-k="w">W</kbd></dd></div><div><dt>Front brake<i>hold</i></dt><dd><kbd data-k="s">S</kbd></dd></div><div><dt>Rear brake<i>hold</i></dt><dd><kbd data-k=" ">Space</kbd></dd></div><div><dt>Steer<i>hold</i></dt><dd><kbd data-k="a">A</kbd><kbd data-k="d">D</kbd></dd></div><div><dt>Shift down, up</dt><dd><kbd data-k="q">Q</kbd><kbd data-k="e">E</kbd></dd></div><div><dt>Auto gears</dt><dd><kbd data-k="t">T</kbd></dd></div><div><dt>Wheelie<i>hold</i></dt><dd><kbd data-k="f">F</kbd></dd></div><div><dt>Stoppie<i>hold</i></dt><dd><kbd data-k="g">G</kbd></dd></div><div><dt>Headlight</dt><dd><kbd data-k="l">L</kbd></dd></div><div><dt>Turn signals</dt><dd><kbd data-k="z">Z</kbd><kbd data-k="x">X</kbd></dd></div><div><dt>Hazards</dt><dd><kbd data-k="h">H</kbd></dd></div><div><dt>Night</dt><dd><kbd data-k="n">N</kbd></dd></div><div><dt>Backfire</dt><dd><kbd data-k="b">B</kbd></dd></div><div><dt>Aero view</dt><dd><kbd data-k="v">V</kbd></dd></div><div><dt>Explode</dt><dd><kbd data-k="p">P</kbd></dd></div><div><dt>Camera</dt><dd><kbd data-k="1">1</kbd><kbd data-k="2">2</kbd><kbd data-k="3">3</kbd><kbd data-k="4">4</kbd><kbd data-k="5">5</kbd></dd></div><div><dt>Mute</dt><dd><kbd data-k="m">M</kbd></dd></div><div><dt>This guide</dt><dd><kbd data-k="k">K</kbd></dd></div></dl>
+</aside>
+<section id="deck" aria-label="Controls">
+  <p id="hint" aria-live="polite"></p>
+  <div class="tach" id="tach" aria-hidden="true"><div class="cells"></div><div class="fill"></div><ol></ol></div>
+  <div class="row">
+    <div class="ign"><button id="key" aria-pressed="false"><b>Ignition</b><span>OFF</span></button><button id="start" disabled><b>Starter</b><span>Off</span></button></div>
+    <div class="read"><div class="spd"><output id="spd">0</output><span>km/h</span></div><div class="rpm"><output id="rpm">0</output><span>rpm</span></div><div class="gear"><button id="gdn" aria-label="Shift down">−</button><output id="gear">N</output><button id="gup" aria-label="Shift up">+</button><button id="auto" aria-pressed="true">Auto</button></div></div>
+    <div class="sl" id="sl"></div>
+    <div class="side"><div class="lamps off" id="lamps" role="group" aria-label="Lights">
+      <div class="seg" id="hl" title="Headlight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4.5C7 4.5 4 8 4 12s3 7.5 9 7.5c1.2-2 1.8-4.6 1.8-7.5S14.2 6.5 13 4.5Z"/><path d="M17.5 7h4M18 12h4M17.5 17h4"/></svg><button data-l="0">Off</button><button data-l="1">Low</button><button data-l="2">High</button></div>
+      <div class="sig"><button id="sigl" aria-label="Left turn signal" title="Left turn signal" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M11 4v5h10v6H11v5l-8.5-8Z"/></svg></button><button id="sigh" aria-label="Hazard" title="Hazard lights" aria-pressed="false"><svg viewBox="0 0 24 24" class="ln"><path d="M12 3.8 21.5 20h-19Z"/><path d="M12 10.5 15.7 17H8.3Z"/></svg></button><button id="sigr" aria-label="Right turn signal" title="Right turn signal" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M13 4v5H3v6h10v5l8.5-8Z"/></svg></button></div>
+      <span id="stop" title="Brake light, on whenever a brake is used">Brake</span>
+    </div><div class="ex"><button id="exb">Explode</button><div class="exs"><input id="exr" type="range" min="0" max="1000" value="0" aria-label="Explode parts"><div class="st" id="st"></div></div></div></div>
+  </div>
+</section>
+<div id="load"><div><h2>ZX-25R</h2><p id="lt">Getting the bike ready…</p><i><b id="lb"></b></i></div></div>
+<!--DATA-->
+<script>/*JS*/</script>
+</body>
+</html>

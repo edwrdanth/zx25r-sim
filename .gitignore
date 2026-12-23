@@ -1,0 +1,39 @@
+# Dependencies and build output (the build output contains the assets)
+node_modules/
+dist/
+
+# Private assets: never commit these
+assets/
+*.blend
+*.blend[0-9]*
+*.bin
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.f32
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.hdr
+*.exr
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.mp4
+*.webm
+
+# Credentials and local settings
+.env
+.env.*
+*.pem
+*.key
+.npmrc
+.vercel/
+
+# System files and logs
+.DS_Store
+Thumbs.db
+*.log
