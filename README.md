@@ -1,4 +1,4 @@
-# ZX-25R Sim Studio
+# ZX-25R Sim
 
 An interactive 3D motorcycle in the browser: start it, rev it, ride it, and take it apart.
 
